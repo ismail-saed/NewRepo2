@@ -1,0 +1,262 @@
+-- Task 1
+
+CREATE DATABASE CompanyDB;
+GO
+USE CompanyDB;
+GO
+CREATE SCHEMA Sales;
+GO
+
+-- Sequence used instead of IDENTITY
+CREATE SEQUENCE Sales.seq_employee_id
+    AS INT START WITH 1 INCREMENT BY 1;
+GO
+
+CREATE TABLE Sales.employees (
+    employee_id INT NOT NULL
+        CONSTRAINT DF_employees_id DEFAULT (NEXT VALUE FOR Sales.seq_employee_id)
+        CONSTRAINT PK_employees PRIMARY KEY,
+    first_name  VARCHAR(50),
+    last_name   VARCHAR(50),
+    salary      DECIMAL(10,2)
+);
+GO
+
+ALTER TABLE Sales.employees ADD hire_date DATE;
+GO
+
+-- Mock data (a sample; replace/extend with a Mockaroo export if needed)
+INSERT INTO Sales.employees (first_name, last_name, salary, hire_date) VALUES
+('John',    'Smith',     52000, '2020-03-15'),
+('Jane',    'Doe',       61000, '2020-11-02'),
+('Sara',    'Salem',     45000, '2019-07-21'),
+('Omar',    'Hassan',    40000, '2021-05-10'),
+('Layla',   'Sherman',   58000, '2020-01-01'),
+('Ahmed',   'Ali',       75000, '2022-02-14'),
+('Mona',    'Anderson',  50000, '2021-09-30'),
+('Karim',   'Freeman',   55000, '2020-06-18'),
+('Nora',    'Said',      47000, NULL),
+('Yara',    'Mahmoud',   43000, '2022-08-08'),
+('Adam',    'Hoffman',   90000, '2018-12-12'),
+('Eve',     'Brown',     45000, '2023-01-20'),
+('Ian',     'Sullivan',  65000, '2020-09-09'),
+('Lina',    'Khaled',    39000, NULL),
+('Tarek',   'Abbas',     56000, '2021-03-03'),
+('Rita',    'Miller',    50000, '2022-06-06'),
+('Sam',     'Walker',    120000,'2017-04-04'),
+('Dina',    'Nasser',    48000, '2020-12-31'),
+('Hana',    'Eissa',     33000, '2023-05-05'),
+('Ziad',    'Batman',    62000, '2021-01-01');
+GO
+
+-- Task 2
+-- 1
+SELECT * FROM Sales.employees;
+-- 2
+SELECT first_name, last_name FROM Sales.employees;
+-- 3
+SELECT first_name + ' ' + last_name AS full_name FROM Sales.employees;
+-- 4
+SELECT AVG(salary) AS avg_salary FROM Sales.employees;
+-- 5
+SELECT * FROM Sales.employees WHERE salary > 50000;
+-- 6
+SELECT * FROM Sales.employees WHERE YEAR(hire_date) = 2020;
+-- 7
+SELECT * FROM Sales.employees WHERE last_name LIKE 'S%';
+-- 8
+SELECT TOP (10) * FROM Sales.employees ORDER BY salary DESC;
+-- 9
+SELECT * FROM Sales.employees WHERE salary BETWEEN 40000 AND 60000;
+-- 10
+SELECT * FROM Sales.employees
+WHERE first_name LIKE '%man%' OR last_name LIKE '%man%';
+-- 11
+SELECT * FROM Sales.employees WHERE hire_date IS NULL;
+-- 12
+SELECT * FROM Sales.employees WHERE salary IN (40000, 45000, 50000);
+-- 13
+SELECT * FROM Sales.employees WHERE hire_date BETWEEN '2020-01-01' AND '2021-01-01';
+-- 14
+SELECT * FROM Sales.employees ORDER BY salary DESC;
+
+-- Task 3
+-- 1
+SELECT TOP (5) * FROM Sales.employees ORDER BY last_name ASC;
+-- 2
+SELECT * FROM Sales.employees WHERE salary > 55000 AND YEAR(hire_date) = 2020;
+-- 3
+SELECT * FROM Sales.employees WHERE first_name IN ('John', 'Jane');
+-- 4
+SELECT * FROM Sales.employees WHERE salary <= 55000 AND hire_date > '2022-01-01';
+-- 5
+SELECT * FROM Sales.employees
+WHERE salary > (SELECT AVG(salary) FROM Sales.employees);
+-- 6  (3rd to 7th highest paid = skip 2, take 5)
+SELECT * FROM Sales.employees
+ORDER BY salary DESC
+OFFSET 2 ROWS FETCH NEXT 5 ROWS ONLY;
+-- 7
+SELECT * FROM Sales.employees
+WHERE hire_date > '2021-01-01'
+ORDER BY first_name, last_name;
+-- 8
+SELECT * FROM Sales.employees
+WHERE salary > 50000 AND last_name NOT LIKE 'A%';
+-- 9
+SELECT * FROM Sales.employees WHERE salary IS NOT NULL;
+-- 10
+SELECT * FROM Sales.employees
+WHERE (first_name LIKE '%e%' OR first_name LIKE '%i%'
+    OR last_name  LIKE '%e%' OR last_name  LIKE '%i%')
+  AND salary > 45000;
+
+-- Task 4
+CREATE TABLE Sales.departments (
+    department_id   INT PRIMARY KEY,
+    department_name VARCHAR(100),
+    manager_id      INT NULL,
+    CONSTRAINT FK_departments_manager
+        FOREIGN KEY (manager_id) REFERENCES Sales.employees (employee_id)
+);
+GO
+
+ALTER TABLE Sales.employees ADD department_id INT NULL;
+GO
+ALTER TABLE Sales.employees
+    ADD CONSTRAINT FK_employees_department
+    FOREIGN KEY (department_id) REFERENCES Sales.departments (department_id);
+GO
+
+-- Sample departments and assignments
+INSERT INTO Sales.departments (department_id, department_name, manager_id) VALUES
+(1, 'Sales',     1),
+(2, 'IT',        6),
+(3, 'HR',        3),
+(4, 'Marketing', NULL);   -- empty department
+
+UPDATE Sales.employees SET department_id = 1 WHERE employee_id BETWEEN 1  AND 5;
+UPDATE Sales.employees SET department_id = 2 WHERE employee_id BETWEEN 6  AND 10;
+UPDATE Sales.employees SET department_id = 3 WHERE employee_id BETWEEN 11 AND 15;
+-- employees 16-20 stay without a department
+GO
+
+-- Employees with their department names (INNER JOIN)
+SELECT e.employee_id, e.first_name, e.last_name, d.department_name
+FROM Sales.employees e
+INNER JOIN Sales.departments d ON e.department_id = d.department_id;
+
+-- Employees without a department (LEFT JOIN + NULL)
+SELECT e.*
+FROM Sales.employees e
+LEFT JOIN Sales.departments d ON e.department_id = d.department_id
+WHERE d.department_id IS NULL;
+
+-- All departments with employee count
+SELECT d.department_id, d.department_name, COUNT(e.employee_id) AS employee_count
+FROM Sales.departments d
+LEFT JOIN Sales.employees e ON e.department_id = d.department_id
+GROUP BY d.department_id, d.department_name;
+
+-- Highest-paid employee in each department
+SELECT d.department_name, e.first_name, e.last_name, e.salary
+FROM Sales.employees e
+JOIN Sales.departments d ON e.department_id = d.department_id
+JOIN (SELECT department_id, MAX(salary) AS max_salary
+      FROM Sales.employees
+      GROUP BY department_id) m
+  ON e.department_id = m.department_id AND e.salary = m.max_salary;
+
+/* ===================== SLIDE 6: STORED PROCEDURES & TRIGGER ===================== */
+-- Part 1
+CREATE TABLE dbo.Employees (
+    Id        INT IDENTITY(1,1) PRIMARY KEY,
+    FirstName VARCHAR(50),
+    LastName  VARCHAR(50),
+    Salary    DECIMAL(10,2)
+);
+GO
+
+-- 1
+CREATE PROCEDURE dbo.GetAllEmployees
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SELECT * FROM dbo.Employees;
+END;
+GO
+
+-- 2
+CREATE PROCEDURE dbo.GetHighSalaryEmployees
+    @MinSalary DECIMAL(10,2)
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SELECT * FROM dbo.Employees WHERE Salary > @MinSalary;
+END;
+GO
+
+-- 3
+CREATE PROCEDURE dbo.AddEmployee
+    @FirstName VARCHAR(50),
+    @LastName  VARCHAR(50),
+    @Salary    DECIMAL(10,2)
+AS
+BEGIN
+    SET NOCOUNT ON;
+    INSERT INTO dbo.Employees (FirstName, LastName, Salary)
+    VALUES (@FirstName, @LastName, @Salary);
+END;
+GO
+
+-- Part 2
+CREATE TABLE dbo.EmployeeLog (
+    Id         INT IDENTITY(1,1) PRIMARY KEY,
+    EmployeeId INT,
+    Action     VARCHAR(50),
+    ActionDate DATETIME DEFAULT GETDATE()
+);
+GO
+
+CREATE TRIGGER dbo.trg_Employees_AfterInsert
+ON dbo.Employees
+AFTER INSERT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    INSERT INTO dbo.EmployeeLog (EmployeeId, Action, ActionDate)
+    SELECT Id, 'INSERT', GETDATE() FROM inserted;
+END;
+GO
+
+-- Test
+EXEC dbo.AddEmployee 'Test', 'User', 7000;
+EXEC dbo.GetAllEmployees;
+EXEC dbo.GetHighSalaryEmployees @MinSalary = 5000;
+SELECT * FROM dbo.EmployeeLog;
+
+-- SEARCH TASK 
+/*
+1) DELETE vs TRUNCATE
+   - DELETE (DML): removes rows one by one, supports WHERE, fires DELETE triggers,
+     fully logged per row, does NOT reset IDENTITY, can be rolled back.
+   - TRUNCATE (DDL): removes ALL rows by deallocating data pages, no WHERE,
+     no triggers, minimally logged (much faster), resets IDENTITY, needs ALTER
+     permission, cannot be used on a table referenced by a FOREIGN KEY.
+     Can still be rolled back inside an explicit transaction in SQL Server.
+
+2) Transaction Log Backup
+   Backs up the log records of all transactions since the last log backup
+   (requires FULL or BULK_LOGGED recovery model). It allows point-in-time
+   restore and truncates the inactive part of the log so it does not grow forever.
+     BACKUP LOG CompanyDB TO DISK = 'C:\Backup\CompanyDB_log.trn';
+   Restore order: Full backup -> (Differential) -> Log backups WITH NORECOVERY,
+   last one WITH RECOVERY (optionally STOPAT).
+
+3) Database Job (SQL Server Agent Job)
+   A scheduled, automated task run by SQL Server Agent: one or more steps
+   (T-SQL, SSIS, PowerShell...) with schedules, alerts and notifications.
+   Used for backups, index maintenance, ETL, cleanup, reports, etc.
+   Created in SSMS (SQL Server Agent > Jobs) or via msdb.dbo.sp_add_job,
+   sp_add_jobstep, sp_add_schedule, sp_add_jobserver.
+*/
